@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How Quotation Generation Works — AT Sales App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --orange: #F97316;
+    --orange-light: #FED7AA;
+    --orange-dim: #7C3D12;
+    --navy: #1e293b;
+    --navy-light: #334155;
+    --slate: #475569;
+    --muted: #94a3b8;
+    --border: #e2e8f0;
+    --bg: #f8fafc;
+    --white: #ffffff;
+    --code-bg: #0f172a;
+    --green: #10b981;
+    --blue: #3b82f6;
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--navy);
+    line-height: 1.6;
+    font-size: 15px;
+  }
+
+  /* ── NAV ── */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--navy);
+    border-bottom: 2px solid var(--orange);
+    padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 52px;
+  }
+  .nav-brand { color: var(--orange); font-weight: 700; font-size: 0.95rem; letter-spacing: 0.02em; }
+  .nav-links { display: flex; gap: 24px; list-style: none; }
+  .nav-links a { color: var(--muted); text-decoration: none; font-size: 0.85rem; transition: color 0.15s; }
+  .nav-links a:hover { color: var(--white); }
+
+  /* ── LAYOUT ── */
+  .page-wrap { max-width: 960px; margin: 0 auto; padding: 0 24px 80px; }
+
+  /* ── HERO ── */
+  .hero {
+    background: linear-gradient(135deg, var(--navy) 0%, #0f172a 100%);
+    color: var(--white);
+    padding: 64px 32px 56px;
+    margin-bottom: 56px;
+  }
+  .hero-inner { max-width: 960px; margin: 0 auto; }
+  .hero-tag {
+    display: inline-block;
+    background: rgba(249,115,22,0.15);
+    border: 1px solid rgba(249,115,22,0.4);
+    color: var(--orange);
+    font-size: 0.75rem; font-weight: 600;
+    padding: 3px 12px; border-radius: 20px;
+    margin-bottom: 16px; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .hero h1 {
+    font-size: 2.2rem; font-weight: 700; line-height: 1.2;
+    margin-bottom: 14px;
+  }
+  .hero h1 span { color: var(--orange); }
+  .hero p { color: #94a3b8; font-size: 1rem; max-width: 620px; }
+
+  /* ── SECTION ── */
+  section { margin-bottom: 64px; }
+  .section-header { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .section-num {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--orange); color: var(--white);
+    font-weight: 700; font-size: 0.85rem;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .section-header h2 { font-size: 1.25rem; font-weight: 700; }
+
+  /* ── FLOW DIAGRAM ── */
+  .flow {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+  .flow-step {
+    display: flex;
+    gap: 0;
+    position: relative;
+  }
+  .flow-left {
+    width: 220px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    padding-right: 24px;
+    position: relative;
+  }
+  .flow-left .actor {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--navy); color: var(--white);
+    font-size: 0.72rem; font-weight: 600;
+    padding: 4px 10px; border-radius: 20px;
+    margin-top: 16px;
+    white-space: nowrap;
+  }
+  .flow-left .actor .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .flow-line {
+    width: 3px;
+    background: var(--border);
+    flex-shrink: 0;
+    position: relative;
+  }
+  .flow-line::after {
+    content: '';
+    position: absolute;
+    left: 50%; transform: translateX(-50%);
+    bottom: 0;
+    width: 11px; height: 11px;
+    border-right: 3px solid var(--border);
+    border-bottom: 3px solid var(--border);
+    transform: translateX(-50%) rotate(45deg);
+    margin-bottom: -6px;
+  }
+  .flow-step:last-child .flow-line::after { display: none; }
+  .flow-right {
+    flex: 1;
+    padding: 12px 0 12px 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .flow-card {
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    position: relative;
+  }
+  .flow-card.highlight { border-color: var(--orange); background: #fff7ed; }
+  .flow-card.success { border-color: var(--green); background: #f0fdf4; }
+  .flow-card .step-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
+  .flow-card.highlight .step-title { color: var(--orange-dim); }
+  .flow-card.success .step-title { color: #065f46; }
+  .flow-card .step-desc { font-size: 0.8rem; color: var(--slate); line-height: 1.5; }
+  .flow-card code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    background: var(--code-bg);
+    color: #7dd3fc;
+    padding: 2px 6px; border-radius: 4px;
+  }
+  .flow-card .tag {
+    display: inline-block;
+    font-size: 0.65rem; font-weight: 600;
+    padding: 1px 7px; border-radius: 10px;
+    margin-right: 4px; margin-bottom: 2px;
+  }
+  .tag-validate { background: #fef3c7; color: #92400e; }
+  .tag-db { background: #dbeafe; color: #1e40af; }
+  .tag-pdf { background: #fce7f3; color: #9d174d; }
+  .tag-storage { background: #d1fae5; color: #065f46; }
+  .tag-side { background: #ede9fe; color: #5b21b6; }
+  .tag-limit { background: #fee2e2; color: #991b1b; }
+
+  /* ── DATA SOURCES TABLE ── */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--white);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.07);
+  }
+  .data-table thead tr { background: var(--navy); color: var(--white); }
+  .data-table th { padding: 11px 16px; text-align: left; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+  .data-table td { padding: 10px 16px; font-size: 0.85rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:hover td { background: #f8fafc; }
+  .data-table .field { font-weight: 600; }
+  .data-table .source {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--blue);
+  }
+  .data-table .note { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+
+  /* ── PDF MOCKUP ── */
+  .pdf-wrap {
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 32px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+    position: relative;
+  }
+  .pdf-doc {
+    font-family: 'Sarabun', sans-serif;
+    font-size: 13px;
+    color: #111;
+    max-width: 640px;
+    margin: 0 auto;
+    position: relative;
+  }
+  .pdf-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; }
+  .pdf-co-name { font-size: 13px; font-weight: 700; color: var(--orange); margin-bottom: 3px; }
+  .pdf-co-info { font-size: 11px; color: #555; line-height: 1.7; }
+  .pdf-title-block { text-align: right; }
+  .pdf-main-title { font-size: 24px; font-weight: 700; color: var(--orange); }
+  .pdf-meta { font-size: 11px; color: #333; margin-top: 5px; line-height: 1.8; }
+  .pdf-meta strong { color: #000; }
+  .pdf-divider { border: none; border-top: 2px solid var(--orange); margin: 12px 0; }
+  .pdf-customer { margin-bottom: 14px; }
+  .pdf-customer .lbl { font-size: 10px; font-weight: 700; color: var(--orange); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px; }
+  .pdf-customer .name { font-weight: 600; }
+  .pdf-customer .addr { font-size: 12px; color: #555; }
+  .pdf-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-bottom: 12px; }
+  .pdf-table thead td { background: var(--orange); color: #fff; padding: 5px 8px; font-weight: 700; }
+  .pdf-table tbody td { padding: 6px 8px; border-bottom: 1px solid #f0f0f0; vertical-align: top; }
+  .pdf-table .bullets { color: #555; padding-left: 8px; margin-top: 4px; line-height: 1.7; font-size: 10.5px; }
+  .pdf-summary { text-align: right; font-size: 12px; }
+  .pdf-summary .row { display: flex; justify-content: flex-end; gap: 32px; line-height: 2; }
+  .pdf-summary .total { font-weight: 700; border-top: 1.5px solid #ddd; padding-top: 4px; }
+  .pdf-baht { display: inline-block; font-size: 11px; color: #555; border: 1px solid #ddd; padding: 4px 10px; border-radius: 4px; margin-top: 8px; }
+  .pdf-sig { display: flex; justify-content: space-between; margin-top: 28px; font-size: 11px; text-align: center; }
+  .pdf-sig-block { width: 30%; }
+  .pdf-sig-line { border-top: 1px solid #aaa; margin: 20px auto 4px; width: 80%; }
+  .pdf-stamp { width: 56px; height: 56px; border-radius: 50%; border: 2px dashed #ccc; display: flex; align-items: center; justify-content: center; margin: 0 auto; font-size: 9px; color: #aaa; }
+
+  /* callout badges */
+  .callout {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 0.65rem; font-weight: 700;
+    padding: 2px 8px; border-radius: 12px;
+    vertical-align: middle; margin-left: 6px;
+    white-space: nowrap;
+  }
+  .callout-orange { background: var(--orange); color: #fff; }
+  .callout-blue { background: #3b82f6; color: #fff; }
+  .callout-green { background: #10b981; color: #fff; }
+  .callout-purple { background: #8b5cf6; color: #fff; }
+  .callout-slate { background: #64748b; color: #fff; }
+
+  .legend {
+    display: flex; flex-wrap: wrap; gap: 10px;
+    margin-top: 20px;
+    padding: 14px 18px;
+    background: #f8fafc;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--slate); }
+
+  /* ── THAI CARDS ── */
+  .thai-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .thai-card {
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .thai-card .card-num {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--orange); color: #fff;
+    font-weight: 700; font-size: 0.8rem;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 12px;
+  }
+  .thai-card h3 { font-size: 0.9rem; font-weight: 700; margin-bottom: 8px; }
+  .thai-card p { font-size: 0.82rem; color: var(--slate); line-height: 1.6; }
+  .thai-card code {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    background: var(--code-bg);
+    color: #86efac;
+    padding: 10px 12px;
+    border-radius: 6px;
+    margin-top: 10px;
+    white-space: pre;
+    overflow-x: auto;
+  }
+
+  /* ── INFO BOXES ── */
+  .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .info-box {
+    background: var(--white);
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+  .info-box .icon { font-size: 1.4rem; margin-bottom: 10px; }
+  .info-box h3 { font-size: 0.92rem; font-weight: 700; margin-bottom: 8px; }
+  .info-box p, .info-box li { font-size: 0.83rem; color: var(--slate); line-height: 1.7; }
+  .info-box ul { padding-left: 16px; }
+  .info-box.warn { border-color: #fbbf24; background: #fffbeb; }
+  .info-box.warn h3 { color: #92400e; }
+  .info-box.safe { border-color: var(--green); background: #f0fdf4; }
+  .info-box.safe h3 { color: #065f46; }
+  .info-box code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    background: #f1f5f9;
+    color: var(--navy);
+    padding: 1px 5px; border-radius: 3px;
+  }
+
+  /* ── FOOTER ── */
+  footer {
+    background: var(--navy);
+    color: var(--muted);
+    text-align: center;
+    padding: 24px;
+    font-size: 0.8rem;
+    margin-top: 40px;
+  }
+  footer strong { color: var(--orange); }
+
+  /* ── PRINT ── */
+  @media print {
+    nav { display: none; }
+    .hero { background: #1e293b !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .flow-card, .data-table, .thai-card, .info-box { break-inside: avoid; }
+    section { page-break-inside: avoid; }
+  }
+
+  @media (max-width: 700px) {
+    .thai-cards { grid-template-columns: 1fr; }
+    .info-grid { grid-template-columns: 1fr; }
+    .flow-left { width: 100px; }
+    .pdf-header { flex-direction: column; gap: 12px; }
+    .pdf-title-block { text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="nav-brand">AT Sales App</span>
+  <ul class="nav-links">
+    <li><a href="#flow">Data Flow</a></li>
+    <li><a href="#sources">Data Sources</a></li>
+    <li><a href="#layout">PDF Layout</a></li>
+    <li><a href="#thai">Thai Rendering</a></li>
+    <li><a href="#infra">Infra</a></li>
+  </ul>
+</nav>
+
+<div class="hero">
+  <div class="hero-inner">
+    <div class="hero-tag">Internal Docs</div>
+    <h1>How <span>Quotation Generation</span> Works</h1>
+    <p>A walkthrough of the full pipeline — from the API call that triggers it, to the signed PDF URL returned to the Sales user. Covers data assembly, PDF rendering, Thai font handling, and storage.</p>
+  </div>
+</div>
+
+<div class="page-wrap">
+
+  <!-- ── SECTION 1: DATA FLOW ── -->
+  <section id="flow">
+    <div class="section-header">
+      <div class="section-num">1</div>
+      <h2>Data Flow</h2>
+    </div>
+
+    <div class="flow">
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#f97316"></span>Sales User</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card highlight">
+            <div class="step-title">POST /api/v1/sites/{id}/quotations/generate</div>
+            <div class="step-desc">Triggered when Sales clicks "Generate Quotation" on a site they own. Requires a valid JWT in the <code>Authorization</code> header.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#3b82f6"></span>API Middleware</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card">
+            <div class="step-title">Validation gates</div>
+            <div class="step-desc">
+              <span class="tag tag-validate">Validate</span>
+              <code>work_status</code> must be ≥ <code>propose_price</code> — 422 otherwise.<br>
+              <span class="tag tag-validate">Validate</span>
+              Site must have a <code>package_pricing_id</code> set — 422 otherwise.<br>
+              <span class="tag tag-validate">Validate</span>
+              Concurrency limit: max 3 simultaneous PDF renders. Returns 503 if exceeded.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#3b82f6"></span>Quotation Service</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card">
+            <div class="step-title">Two DB queries</div>
+            <div class="step-desc">
+              <span class="tag tag-db">DB</span> <code>prisma.packagePricing.findUnique()</code> — gets capacity, phase, price, product detail bullets.<br>
+              <span class="tag tag-db">DB</span> <code>prisma.site.findUnique()</code> with <code>include: &#123; assigned_sales &#125;</code> — gets customer info and the salesperson's name.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#3b82f6"></span>Quotation Service</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card">
+            <div class="step-title">Create Quotation record → get quotation_number</div>
+            <div class="step-desc">
+              <span class="tag tag-db">DB</span> <code>prisma.quotation.create()</code> — inserts a row with a SERIAL auto-increment <code>quotation_number</code> (e.g. <code>43</code>).<br>
+              <code>formatQuotationNumber(43)</code> → <strong>QT2026000043</strong> &nbsp;(format: <code>QT[YYYY][6-digit-padded]</code>)
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#db2777"></span>PDF Renderer</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card highlight">
+            <div class="step-title">generateQuotationPdf(params) → Buffer</div>
+            <div class="step-desc">
+              <span class="tag tag-pdf">PDF</span> All assembled data is passed to <code>pdf-renderer.tsx</code> which renders a React component tree using <code>@react-pdf/renderer</code>.<br>
+              Returns a raw <code>Buffer</code> containing the finished PDF bytes.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#10b981"></span>Supabase Storage</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card">
+            <div class="step-title">Upload to private bucket</div>
+            <div class="step-desc">
+              <span class="tag tag-storage">Storage</span> PDF buffer uploaded to <code>quotations/{site.id}/{QT...}.pdf</code> in the private <code>quotations</code> bucket.<br>
+              The <code>storage_key</code> is saved back onto the Quotation record in DB.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#8b5cf6"></span>Side effects</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card">
+            <div class="step-title">Sync price + audit log + cache</div>
+            <div class="step-desc">
+              <span class="tag tag-side">Side</span> <code>site.final_price_thb</code> is synced to match the package price (idempotent).<br>
+              <span class="tag tag-side">Side</span> Audit log entries written for the price sync and quotation creation.<br>
+              <span class="tag tag-side">Side</span> Report cache invalidated for the assigned salesperson.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-left">
+          <span class="actor"><span class="dot" style="background:#f97316"></span>Sales User</span>
+        </div>
+        <div class="flow-line"></div>
+        <div class="flow-right">
+          <div class="flow-card success">
+            <div class="step-title">Signed URL returned (15-min expiry)</div>
+            <div class="step-desc">A short-lived signed download URL is generated from Supabase Storage and returned to the client. The browser opens or downloads the PDF directly from this URL. No public URLs — ever.</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── SECTION 2: DATA SOURCES ── -->
+  <section id="sources">
+    <div class="section-header">
+      <div class="section-num">2</div>
+      <h2>What Goes Into the PDF</h2>
+    </div>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>PDF Field</th>
+          <th>Source</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="field">Quotation Number</td>
+          <td><span class="source">quotations.quotation_number</span></td>
+          <td>SERIAL int formatted as <code>QT[YYYY][000000]</code> via <code>formatQuotationNumber()</code></td>
+        </tr>
+        <tr>
+          <td class="field">Date</td>
+          <td><span class="source">new Date()</span></td>
+          <td>Server time at generation — formatted DD/MM/YYYY in the PDF</td>
+        </tr>
+        <tr>
+          <td class="field">Salesperson Name</td>
+          <td><span class="source">users.first_name + last_name</span></td>
+          <td>From <code>site.assigned_sales</code> relation. Falls back to the authenticated caller if unset</td>
+        </tr>
+        <tr>
+          <td class="field">Customer Name</td>
+          <td><span class="source">sites.customer_name</span></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td class="field">Customer Company</td>
+          <td><span class="source">sites.company_name</span></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td class="field">Customer Address</td>
+          <td><span class="source">sites.customer_address</span></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td class="field">System Capacity (kWp)</td>
+          <td><span class="source">package_pricing.capacity_kw</span></td>
+          <td>Decimal(6,2) — shown in the job name "ระบบ Solar Rooftop ขนาด X kWp"</td>
+        </tr>
+        <tr>
+          <td class="field">Phase</td>
+          <td><span class="source">package_pricing.phase</span></td>
+          <td>Int — 1 or 3. Determines "1 เฟส" / "3 เฟส" label</td>
+        </tr>
+        <tr>
+          <td class="field">Package Label</td>
+          <td><span class="source">package_pricing.label</span></td>
+          <td>e.g. "5 KW 3 เฟส" — shown in line item description</td>
+        </tr>
+        <tr>
+          <td class="field">Price (pre-VAT)</td>
+          <td><span class="source">package_pricing.price_thb</span></td>
+          <td>Decimal(12,2). VAT 7% calculated at render time — not stored</td>
+        </tr>
+        <tr>
+          <td class="field">Product Detail Bullets</td>
+          <td><span class="source">package_pricing.product_details</span></td>
+          <td>String[] — each entry becomes one bullet point under the line item</td>
+        </tr>
+        <tr>
+          <td class="field">Grand Total (Thai words)</td>
+          <td>Computed from <span class="source">price_thb × 1.07</span></td>
+          <td>Converted by <code>bahtText()</code> inside the renderer — e.g. "หนึ่งแสนเจ็ดหมื่น..."</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ── SECTION 3: PDF LAYOUT ── -->
+  <section id="layout">
+    <div class="section-header">
+      <div class="section-num">3</div>
+      <h2>PDF Layout</h2>
+    </div>
+    <p style="color:var(--slate);font-size:0.85rem;margin-bottom:20px">Annotated mockup of the generated quotation. Coloured badges show which data source feeds each section.</p>
+
+    <div class="pdf-wrap">
+      <div class="pdf-doc">
+
+        <!-- Header -->
+        <div class="pdf-header">
+          <div>
+            <div class="pdf-co-name">บริษัท เอที เอนเนอร์จี แอนด์ เอ็นจิเนียริ่ง จำกัด
+              <span class="callout callout-slate">hardcoded</span>
+            </div>
+            <div class="pdf-co-info">
+              123/456 ถนนพหลโยธิน กรุงเทพมหานคร 10400<br>
+              เลขที่ผู้เสียภาษี: 0105565012345<br>
+              โทร: 02-000-0000 &nbsp;|&nbsp; www.at-energy.co.th
+            </div>
+          </div>
+          <div class="pdf-title-block">
+            <div class="pdf-main-title">ใบเสนอราคา</div>
+            <div class="pdf-meta">
+              เลขที่: <strong>QT2026000043</strong> <span class="callout callout-blue">quotation_number</span><br>
+              วันที่: <strong>08/06/2026</strong> <span class="callout callout-slate">server time</span><br>
+              ผู้ขาย: <strong>สมชาย ใจดี</strong> <span class="callout callout-green">assigned_sales</span><br>
+              งาน: ระบบ Solar Rooftop ขนาด <strong>5 kWp</strong> <span class="callout callout-orange">capacity_kw</span>
+            </div>
+          </div>
+        </div>
+
+        <hr class="pdf-divider">
+
+        <!-- Customer -->
+        <div class="pdf-customer">
+          <div class="lbl">ลูกค้า <span class="callout callout-orange">sites table</span></div>
+          <div class="name">บริษัท ABC จำกัด <span class="callout callout-orange">company_name</span>&nbsp; — &nbsp;คุณสมหญิง รักษ์สกุล <span class="callout callout-orange">customer_name</span></div>
+          <div class="addr">456 ถนนลาดพร้าว แขวงลาดพร้าว เขตลาดพร้าว กรุงเทพฯ 10230 <span class="callout callout-orange">customer_address</span></div>
+        </div>
+
+        <!-- Line items -->
+        <table class="pdf-table">
+          <thead>
+            <tr>
+              <td>#</td>
+              <td>รายละเอียด <span class="callout callout-orange" style="font-size:0.6rem">package_pricing</span></td>
+              <td>จำนวน</td>
+              <td>ราคาต่อหน่วย</td>
+              <td>ส่วนลด</td>
+              <td>มูลค่า</td>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td>
+                ระบบผลิตไฟฟ้าพลังงานแสงอาทิตย์ Solar Rooftop &nbsp;<span class="callout callout-orange">label</span><br>
+                <div class="bullets">
+                  • แผงโซล่าเซลล์ 430W (12 แผง)<br>
+                  • String Inverter 5kW On-Grid<br>
+                  • ระบบราวและโครงสร้างติดตั้ง<br>
+                  • ระบบสายไฟและเดินสายภายใน
+                </div>
+                <div style="font-size:9.5px;color:#aaa;margin-top:4px">↑ product_details (String[])</div>
+              </td>
+              <td>1 Job</td>
+              <td style="text-align:right">158,879.00</td>
+              <td style="text-align:center">-</td>
+              <td style="text-align:right">158,879.00 <span class="callout callout-orange" style="font-size:0.6rem">price_thb</span></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Summary -->
+        <div class="pdf-summary">
+          <div class="row"><span>รวมเป็นเงิน</span><span>158,879.00</span></div>
+          <div class="row"><span>ภาษีมูลค่าเพิ่ม 7% <span class="callout callout-slate" style="font-size:0.6rem">hardcoded</span></span><span>11,121.53</span></div>
+          <div class="row total"><span>จำนวนเงินรวมทั้งสิ้น</span><span>170,000.53</span></div>
+          <div>
+            <span class="pdf-baht">หนึ่งแสนเจ็ดหมื่นบาทห้าสิบสามสตางค์ <span class="callout callout-purple" style="font-size:0.6rem">bahtText()</span></span>
+          </div>
+        </div>
+
+        <!-- Signatures -->
+        <div class="pdf-sig">
+          <div class="pdf-sig-block">
+            <div class="pdf-sig-line"></div>
+            ลงนามผู้ซื้อ<br>
+            (……………………………………)<br>
+            วันที่ ………/………/………
+          </div>
+          <div class="pdf-sig-block">
+            <div class="pdf-stamp">ตรา<br>ประทับ</div>
+            <div style="font-size:9px;color:#aaa;margin-top:4px">company_stamp.png</div>
+          </div>
+          <div class="pdf-sig-block">
+            <div class="pdf-sig-line"></div>
+            ผู้อนุมัติ<br>
+            (……………………………………)<br>
+            วันที่ 08/06/2026
+          </div>
+        </div>
+
+      </div><!-- /pdf-doc -->
+
+      <div class="legend">
+        <div class="legend-item"><span class="callout callout-orange">orange</span> sites / package_pricing tables</div>
+        <div class="legend-item"><span class="callout callout-blue">blue</span> quotations table</div>
+        <div class="legend-item"><span class="callout callout-green">green</span> users table (assigned_sales)</div>
+        <div class="legend-item"><span class="callout callout-purple">purple</span> computed at render time</div>
+        <div class="legend-item"><span class="callout callout-slate">grey</span> hardcoded / server time</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SECTION 4: THAI RENDERING ── -->
+  <section id="thai">
+    <div class="section-header">
+      <div class="section-num">4</div>
+      <h2>Thai Text Rendering</h2>
+    </div>
+    <p style="color:var(--slate);font-size:0.85rem;margin-bottom:20px">Three layers work together to render Thai correctly in the PDF.</p>
+
+    <div class="thai-cards">
+      <div class="thai-card">
+        <div class="card-num">1</div>
+        <h3>Library: fontkit under the hood</h3>
+        <p>We use <strong>@react-pdf/renderer</strong>, not vanilla PDFKit. react-pdf wraps a forked PDFKit that includes <strong>fontkit</strong> — a library that reads a font's GSUB/GPOS tables to correctly shape and position combining characters. This is what makes Thai vowels and tone marks appear in the right place. Vanilla PDFKit skips this step, which is why it garbles Thai.</p>
+      </div>
+      <div class="thai-card">
+        <div class="card-num">2</div>
+        <h3>Sarabun TTF — loaded at server start</h3>
+        <p>Two local font files are registered when the server starts. The font family is named <code>"Sarabun"</code> and applied to all text in the document.</p>
+        <code>Font.register({
+  family: "Sarabun",
+  fonts: [
+    { src: "Sarabun-Regular.ttf" },
+    { src: "Sarabun-Bold.ttf",
+      fontWeight: "bold" }
+  ]
+})</code>
+      </div>
+      <div class="thai-card">
+        <div class="card-num">3</div>
+        <h3>Two workarounds for react-pdf quirks</h3>
+        <p>These don't fix Thai shaping (fontkit does that) — they fix secondary issues specific to react-pdf's text engine.</p>
+        <code>// Prevent Thai words being
+// split mid-glyph
+Font.registerHyphenationCallback(
+  (word) => [word]
+)
+
+// Appends thin spaces to
+// prevent last-glyph clipping
+const T = (s) => s + "  "</code>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── SECTION 5: INFRA ── -->
+  <section id="infra">
+    <div class="section-header">
+      <div class="section-num">5</div>
+      <h2>Concurrency &amp; Storage</h2>
+    </div>
+
+    <div class="info-grid">
+      <div class="info-box warn">
+        <div class="icon">⚡</div>
+        <h3>Concurrency Limit: 3</h3>
+        <p>PDF rendering is CPU and RAM intensive. The VPS has 3 GB RAM, so the API enforces a hard cap: <strong>at most 3 PDF renders can run simultaneously</strong>. A 4th request gets a <code>503 Server Busy</code> response with a "retry after 5 seconds" hint. The limit is defined in <code>constants.ts</code> and enforced by a <code>concurrencyLimit()</code> middleware.</p>
+      </div>
+      <div class="info-box safe">
+        <div class="icon">🔒</div>
+        <h3>Private Storage — No Public URLs</h3>
+        <ul>
+          <li>PDFs are stored in a <strong>private</strong> Supabase Storage bucket named <code>quotations</code>.</li>
+          <li>Storage key format: <code>quotations/{site.id}/{QT...}.pdf</code></li>
+          <li>Access is via <strong>signed URLs with a 15-minute expiry</strong> — generated on demand when a user opens a quotation.</li>
+          <li>The URL is never stored; it is generated fresh each time it's needed.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /page-wrap -->
+
+<footer>
+  AT Sales App — Internal Documentation &nbsp;|&nbsp; <strong>@react-pdf/renderer</strong> + <strong>Sarabun</strong> + <strong>Supabase Storage</strong>
+</footer>
+
+</body>
+</html>
